@@ -36,7 +36,7 @@ const rules = {
 async function messages(req, res) {
   const before = Number(req.query.before) || 2147483647;
   const rows = await query(
-    `SELECT m.*, u.full_name FROM messages m JOIN users u USING (user_id)
+    `SELECT m.*, u.full_name FROM messages m JOIN users u ON u.user_id = m.user_id
       WHERE m.project_id = :id AND m.message_id < :before ORDER BY m.message_id DESC LIMIT 50`,
     { id: req.project.project_id, before });
   res.json(rows.reverse());
@@ -56,7 +56,7 @@ async function sendMessage(req, res) {
 // Discussion forum --------------------------------------------------------
 const discussions = async (req, res) => res.json(await query(
   `SELECT d.*, u.full_name, (SELECT COUNT(*) FROM discussion_replies r WHERE r.discussion_id = d.discussion_id) AS reply_count
-     FROM discussions d JOIN users u USING (user_id) WHERE d.project_id = :id ORDER BY d.discussion_id DESC`,
+     FROM discussions d JOIN users u ON u.user_id = d.user_id WHERE d.project_id = :id ORDER BY d.discussion_id DESC`,
   { id: req.project.project_id }));
 async function findDiscussion(req) {
   const item = await Discussion.findByPk(req.params.id);
@@ -73,7 +73,7 @@ async function createDiscussion(req, res) {
 }
 async function replies(req, res) {
   const item = await findDiscussion(req);
-  res.json(await query(`SELECT r.*, u.full_name FROM discussion_replies r JOIN users u USING (user_id)
+  res.json(await query(`SELECT r.*, u.full_name FROM discussion_replies r JOIN users u ON u.user_id = r.user_id
     WHERE r.discussion_id = :id ORDER BY r.reply_id`, { id: item.discussion_id }));
 }
 async function reply(req, res) {
@@ -101,7 +101,7 @@ async function announcements(req, res) {
     ? 'a.client_visible AND a.project_id IN (:ids)'
     : '(a.project_id IS NULL OR a.project_id IN (:ids))';
   res.json(await query(
-    `SELECT a.*, u.full_name, p.project_name FROM announcements a JOIN users u USING (user_id) LEFT JOIN projects p USING (project_id)
+    `SELECT a.*, u.full_name, p.project_name FROM announcements a JOIN users u ON u.user_id = a.user_id LEFT JOIN projects p ON p.project_id = a.project_id
       WHERE ${where} ORDER BY a.announcement_id DESC LIMIT 100`, { ids: ids.length ? ids : [0] }));
 }
 async function createAnnouncement(req, res) {
@@ -114,7 +114,7 @@ async function createAnnouncement(req, res) {
     if (client_visible) clientId = project.client_id;
   } else {
     if (!req.user.permissions.has('announcements.org')) throw new AppError(403, 'Choose one of your projects for this announcement.');
-    people = (await query(`SELECT user_id FROM users JOIN roles USING (role_id) WHERE is_active AND role_name <> 'Client'`)).map((u) => u.user_id);
+    people = (await query(`SELECT user_id FROM users JOIN roles ON roles.role_id = users.role_id WHERE is_active AND role_name <> 'Client'`)).map((u) => u.user_id);
   }
   const saved = await Announcement.create({ ...data, project_id, client_visible: Boolean(project_id && client_visible), user_id: req.user.user_id });
   await notify([...people, clientId], { type: 'announcement', title: data.title, body: data.body, link: '/announcements' }, { except: req.user.user_id });

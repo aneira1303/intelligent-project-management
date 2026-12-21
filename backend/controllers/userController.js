@@ -37,7 +37,7 @@ async function list(req, res) {
   const users = await query(
     `SELECT u.user_id, u.full_name, u.job_title, u.skills, u.experience_years, u.availability_status, r.role_name AS role
             ${admin ? ', u.email, u.phone, u.role_id, u.is_active, u.weekly_capacity_hours, u.last_login_at, u.created_at' : ''}
-       FROM users u JOIN roles r USING (role_id) ${admin ? '' : 'WHERE u.is_active'} ORDER BY u.full_name`);
+       FROM users u JOIN roles r ON r.role_id = u.role_id ${admin ? '' : 'WHERE u.is_active'} ORDER BY u.full_name`);
   res.json(users);
 }
 
@@ -92,7 +92,7 @@ async function sendReset(req, res) {
 async function assertManagerRemains(transaction) {
   for (const key of ['users.manage', 'roles.manage']) {
     const [row] = await query(
-      `SELECT COUNT(*) AS count FROM users u JOIN role_permissions USING (role_id) JOIN permissions p USING (permission_id)
+      `SELECT COUNT(*) AS count FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id JOIN permissions p ON p.permission_id = rp.permission_id
         WHERE u.is_active AND p.permission_key = :key`, { key }, { transaction });
     if (!Number(row.count)) throw new AppError(409, 'At least one active user must be able to manage users and roles.');
   }

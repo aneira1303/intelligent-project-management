@@ -21,7 +21,7 @@ const askReason = ({ approved, note }) => { if (!approved && !note) throw new Ap
 
 // Timesheets --------------------------------------------------------------------------
 const logsOf = (userId, start) => query(
-  `SELECT l.time_log_id, l.log_date, l.hours, l.note, t.task_id, t.task_title, p.project_name FROM time_logs l JOIN tasks t USING (task_id) JOIN projects p USING (project_id)
+  `SELECT l.time_log_id, l.log_date, l.hours, l.note, t.task_id, t.task_title, p.project_name FROM time_logs l JOIN tasks t ON t.task_id = l.task_id JOIN projects p ON p.project_id = t.project_id
     WHERE l.user_id = :userId AND l.log_date BETWEEN :start AND :end AND (l.started_at IS NULL OR l.ended_at IS NOT NULL) ORDER BY l.log_date, l.time_log_id`, { userId, start, end: addDays(start, 6) });
 async function myWeek(req, res) {
   const asked = /^\d{4}-\d{2}-\d{2}$/.test(req.query.week || '') && !Number.isNaN(Date.parse(req.query.week)) ? req.query.week : today();
@@ -50,7 +50,7 @@ async function waiting(req, res) {
     query(`SELECT l.*, u.full_name FROM leave_requests l JOIN users u ON u.user_id = l.user_id WHERE l.status = 'Pending' AND l.user_id IN (:team) ORDER BY l.start_date`, { team })]);
   // Deadlines that fall inside the leave help the decision.
   for (const l of leave) {
-    l.tasks_due = (await query(`SELECT t.task_title, t.due_date FROM tasks t JOIN task_assignments a USING (task_id) WHERE a.user_id = :id AND t.status <> 'Completed' AND t.due_date BETWEEN :from AND :to`, { id: l.user_id, from: l.start_date, to: l.end_date }));
+    l.tasks_due = (await query(`SELECT t.task_title, t.due_date FROM tasks t JOIN task_assignments a ON a.task_id = t.task_id WHERE a.user_id = :id AND t.status <> 'Completed' AND t.due_date BETWEEN :from AND :to`, { id: l.user_id, from: l.start_date, to: l.end_date }));
   }
   for (const s of timesheets) s.logs = await logsOf(s.user_id, s.week_start);
   return res.json({ timesheets, leave });
@@ -111,7 +111,7 @@ async function createInvoice(req, res) {
   const invoice = await sequelize.transaction(async (transaction) => {
     // Locked while the invoice is made, so the same hours can never be billed twice.
     const logs = await sequelize.query(
-      `SELECT l.time_log_id, l.hours, t.task_title FROM time_logs l JOIN tasks t USING (task_id) WHERE t.project_id = :project_id AND l.invoice_id IS NULL AND l.hours > 0
+      `SELECT l.time_log_id, l.hours, t.task_title FROM time_logs l JOIN tasks t ON t.task_id = l.task_id WHERE t.project_id = :project_id AND l.invoice_id IS NULL AND l.hours > 0
          AND l.log_date BETWEEN :from_date AND :to_date AND (l.started_at IS NULL OR l.ended_at IS NOT NULL) ORDER BY t.task_id FOR UPDATE`,
       { replacements: { project_id, from_date, to_date }, type: sequelize.QueryTypes.SELECT, transaction });
     if (!logs.length) throw new AppError(409, 'There is no time to bill in this period. Hours on earlier invoices are left out.');

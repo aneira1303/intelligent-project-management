@@ -130,11 +130,11 @@ async function get(req, res) {
     Subtask.findAll({ where: { task_id: id } }),
     query(`SELECT d.dependency_id, t.task_id, t.task_title, t.status FROM task_dependencies d JOIN tasks t ON t.task_id = d.depends_on_task_id
       WHERE d.task_id = :id`, { id }),
-    query('SELECT c.*, u.full_name FROM comments c JOIN users u USING (user_id) WHERE task_id = :id ORDER BY comment_id', { id }),
-    query(`SELECT l.*, u.full_name FROM time_logs l JOIN users u USING (user_id) WHERE task_id = :id ORDER BY log_date DESC, time_log_id DESC`, { id }),
+    query('SELECT c.*, u.full_name FROM comments c JOIN users u ON u.user_id = c.user_id WHERE task_id = :id ORDER BY comment_id', { id }),
+    query(`SELECT l.*, u.full_name FROM time_logs l JOIN users u ON u.user_id = l.user_id WHERE task_id = :id ORDER BY log_date DESC, time_log_id DESC`, { id }),
     query(`SELECT a.attachment_id, a.original_name, a.size_bytes, a.created_at, a.uploaded_by, u.full_name
       FROM attachments a JOIN users u ON u.user_id = a.uploaded_by WHERE task_id = :id`, { id }),
-    query('SELECT h.*, u.full_name FROM task_history h LEFT JOIN users u USING (user_id) WHERE task_id = :id ORDER BY history_id DESC LIMIT 50', { id }),
+    query('SELECT h.*, u.full_name FROM task_history h LEFT JOIN users u ON u.user_id = h.user_id WHERE task_id = :id ORDER BY history_id DESC LIMIT 50', { id }),
     Commit.findAll({ where: { task_id: id }, order: [['commit_id', 'DESC']], limit: 20 }),
     query(`SELECT f.field_id, f.name, f.field_type, f.options, v.value FROM custom_fields f LEFT JOIN custom_field_values v ON v.field_id = f.field_id AND v.task_id = :id
       WHERE f.project_id = :project ORDER BY f.field_id`, { id, project: req.task.project_id }),

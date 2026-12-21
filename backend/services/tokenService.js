@@ -47,7 +47,7 @@ async function loadUser(userId) {
   const user = await User.findByPk(userId, { include: [{ model: Role, as: 'role' }] });
   if (!user || !user.is_active) return null;
   const permissions = await query(
-    `SELECT p.permission_key FROM role_permissions rp JOIN permissions p USING (permission_id) WHERE rp.role_id = :role`,
+    `SELECT p.permission_key FROM role_permissions rp JOIN permissions p ON p.permission_id = rp.permission_id WHERE rp.role_id = :role`,
     { role: user.role_id });
   user.permissions = new Set(permissions.map((p) => p.permission_key));
   user.roleName = user.role.role_name;

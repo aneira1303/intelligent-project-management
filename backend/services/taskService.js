@@ -22,9 +22,9 @@ async function findTasks(where, replacements = {}, order = 't.due_date IS NULL, 
   const rows = await query(
     `SELECT t.*, p.project_name, m.title AS milestone_title, s.name AS sprint_name,
        (SELECT JSON_ARRAYAGG(JSON_OBJECT('label_id', l.label_id, 'name', l.name, 'color', l.color))
-          FROM task_labels tl JOIN labels l USING (label_id) WHERE tl.task_id = t.task_id) AS labels,
+          FROM task_labels tl JOIN labels l ON l.label_id = tl.label_id WHERE tl.task_id = t.task_id) AS labels,
        (SELECT JSON_ARRAYAGG(JSON_OBJECT('user_id', u.user_id, 'full_name', u.full_name))
-          FROM task_assignments a JOIN users u USING (user_id) WHERE a.task_id = t.task_id) AS assignees,
+          FROM task_assignments a JOIN users u ON u.user_id = a.user_id WHERE a.task_id = t.task_id) AS assignees,
        (SELECT JSON_ARRAYAGG(d.depends_on_task_id) FROM task_dependencies d WHERE d.task_id = t.task_id) AS depends_on,
        (SELECT COUNT(*) FROM task_dependencies d JOIN tasks b ON b.task_id = d.depends_on_task_id
          WHERE d.task_id = t.task_id AND b.status <> 'Completed') AS open_dependencies,
@@ -33,7 +33,7 @@ async function findTasks(where, replacements = {}, order = 't.due_date IS NULL, 
        (SELECT COUNT(*) FROM comments c WHERE c.task_id = t.task_id) AS comment_count,
        (SELECT COUNT(*) FROM attachments f WHERE f.task_id = t.task_id) AS attachment_count,
        (t.status <> 'Completed' AND t.due_date < :today) AS is_overdue
-     FROM tasks t JOIN projects p USING (project_id) LEFT JOIN milestones m ON m.milestone_id = t.milestone_id
+     FROM tasks t JOIN projects p ON p.project_id = t.project_id LEFT JOIN milestones m ON m.milestone_id = t.milestone_id
      LEFT JOIN sprints s ON s.sprint_id = t.sprint_id
      WHERE ${where} ORDER BY ${order}`, { ...replacements, today: today() });
   return rows.map((row) => ({
@@ -204,7 +204,7 @@ async function moveTask({ task, status, position, level, user, reviewNote, sourc
       await notify(told, { type: 'review', title: 'Task approved', body: [task.task_title, reviewNote].filter(Boolean).join(': '), link: `/tasks?open=${task.task_id}`, details }, { except: user.user_id, email });
       const freed = await query(
         `SELECT DISTINCT a.user_id, t.task_id, t.task_title FROM task_dependencies d
-           JOIN tasks t USING (task_id) JOIN task_assignments a USING (task_id)
+           JOIN tasks t ON t.task_id = d.task_id JOIN task_assignments a ON a.task_id = t.task_id
           WHERE d.depends_on_task_id = :id AND t.status <> 'Completed' AND NOT EXISTS (
             SELECT 1 FROM task_dependencies x JOIN tasks b ON b.task_id = x.depends_on_task_id
              WHERE x.task_id = t.task_id AND b.status <> 'Completed')`, { id: task.task_id });

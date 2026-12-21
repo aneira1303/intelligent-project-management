@@ -150,7 +150,7 @@ async function submit(req, res) {
   const { project } = req;
   if (!['Draft', 'Rejected'].includes(project.approval_status)) throw new AppError(409, 'This project is already submitted or approved.');
   await project.update({ approval_status: 'Submitted', approval_note: null });
-  const approvers = await query(`SELECT u.user_id FROM users u JOIN role_permissions USING (role_id) JOIN permissions p USING (permission_id)
+  const approvers = await query(`SELECT u.user_id FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id JOIN permissions p ON p.permission_id = rp.permission_id
     WHERE p.permission_key = 'projects.approve' AND u.is_active`);
   await notify(approvers.map((a) => a.user_id), { type: 'approval', title: 'Project needs approval', body: project.project_name, link: '/approvals' },
     { except: req.user.user_id });
@@ -267,7 +267,7 @@ async function removeRisk(req, res) {
 }
 
 const feedbackList = async (req, res) => res.json(await query(
-  `SELECT f.*, u.full_name FROM project_feedback f JOIN users u USING (user_id) WHERE project_id = :id ORDER BY feedback_id DESC`,
+  `SELECT f.*, u.full_name FROM project_feedback f JOIN users u ON u.user_id = f.user_id WHERE project_id = :id ORDER BY feedback_id DESC`,
   { id: req.project.project_id }));
 async function createFeedback(req, res) {
   if (req.level !== 'client') throw new AppError(403, 'Only the client of this project can leave feedback.');
@@ -279,7 +279,7 @@ async function createFeedback(req, res) {
 const tasks = async (req, res) => res.json(
   await findTasks('t.project_id = :id', { id: req.project.project_id }, 't.board_position, t.task_id'));
 const activity = async (req, res) => res.json(await query(
-  `SELECT a.activity_id, a.action, a.details, a.created_at, u.full_name FROM activity_logs a LEFT JOIN users u USING (user_id)
+  `SELECT a.activity_id, a.action, a.details, a.created_at, u.full_name FROM activity_logs a LEFT JOIN users u ON u.user_id = a.user_id
     WHERE a.project_id = :id ORDER BY a.activity_id DESC LIMIT 100`, { id: req.project.project_id }));
 
 module.exports = {

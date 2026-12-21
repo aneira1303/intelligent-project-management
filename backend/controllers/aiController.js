@@ -53,7 +53,7 @@ async function taskFeatures(tasks) {
   const ids = [...new Set(tasks.flatMap((t) => t.assignees.map((a) => a.user_id)))];
   const [load, past, blocks] = await Promise.all([
     metrics.workload(ids), metrics.performance(ids),
-    tasks.length ? query(`SELECT depends_on_task_id AS task_id, COUNT(*) AS count FROM task_dependencies JOIN tasks t USING (task_id)
+    tasks.length ? query(`SELECT depends_on_task_id AS task_id, COUNT(*) AS count FROM task_dependencies JOIN tasks t ON t.task_id = task_dependencies.task_id
       WHERE t.status <> 'Completed' AND depends_on_task_id IN (:ids) GROUP BY depends_on_task_id`, { ids: tasks.map((t) => t.task_id) }) : []]);
   const loads = new Map(load.map((p) => [p.user_id, p.load_percent / 100]));
   const late = new Map(past.map((p) => [p.user_id, p.on_time_rate === null ? 0.3 : 1 - p.on_time_rate]));

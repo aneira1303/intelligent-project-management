@@ -39,7 +39,7 @@ const builders = {
   async budget({ projects }) {
     const lines = projects.length ? await query(
       `SELECT p.project_name, p.budget, b.category, b.allocated_amount, b.spent_amount, b.allocated_amount - b.spent_amount AS remaining
-         FROM project_budgets b JOIN projects p USING (project_id) WHERE b.project_id IN (:projects) ORDER BY p.project_name, b.category`, { projects }) : [];
+         FROM project_budgets b JOIN projects p ON p.project_id = b.project_id WHERE b.project_id IN (:projects) ORDER BY p.project_name, b.category`, { projects }) : [];
     const stats = await metrics.projectStats(projects);
     const sum = (list, key) => list.reduce((s, r) => s + Number(r[key]), 0);
     return {
@@ -74,7 +74,7 @@ const builders = {
   },
   async risks({ projects }) {
     const rows = projects.length ? await query(
-      `SELECT p.project_name, r.title, r.level, r.status, r.source, r.mitigation FROM project_risks r JOIN projects p USING (project_id)
+      `SELECT p.project_name, r.title, r.level, r.status, r.source, r.mitigation FROM project_risks r JOIN projects p ON p.project_id = r.project_id
         WHERE r.project_id IN (:projects) ORDER BY FIELD(r.status,'Open','Mitigated','Closed'), FIELD(r.level,'High','Medium','Low')`, { projects }) : [];
     const open = rows.filter((r) => r.status === 'Open');
     return {

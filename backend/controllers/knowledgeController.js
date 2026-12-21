@@ -70,11 +70,11 @@ async function search(req, res) {
   if (req.user.isClient) return res.json(results);
   const number = term.match(/^T-?(\d{1,9})$/i)?.[1] || 0;
   const [tasks, wiki, people, talks] = await Promise.all([
-    query(`SELECT t.task_id AS id, t.task_title AS title, CONCAT('T-', t.task_id, ', ', p.project_name, ', ', t.status) AS note FROM tasks t JOIN projects p USING (project_id)
+    query(`SELECT t.task_id AS id, t.task_title AS title, CONCAT('T-', t.task_id, ', ', p.project_name, ', ', t.status) AS note FROM tasks t JOIN projects p ON p.project_id = t.project_id
       WHERE t.project_id IN (:projects) AND (t.task_id = :number OR t.task_title LIKE :like OR t.description LIKE :like) ORDER BY t.task_id = :number DESC, t.task_title LIKE :like DESC, t.task_id DESC LIMIT 10`, { projects, like, number }),
-    query(`SELECT w.page_id AS id, w.project_id, w.title, p.project_name AS note FROM wiki_pages w JOIN projects p USING (project_id) WHERE w.project_id IN (:projects) AND (w.title LIKE :like OR w.body LIKE :like) LIMIT 6`, { projects, like }),
-    query(`SELECT u.user_id AS id, u.full_name AS title, COALESCE(u.job_title, r.role_name) AS note FROM users u JOIN roles r USING (role_id) WHERE u.is_active AND r.role_name <> 'Client' AND (u.full_name LIKE :like OR u.skills LIKE :like) LIMIT 6`, { like }),
-    query(`SELECT d.discussion_id AS id, d.project_id, d.title, p.project_name AS note FROM discussions d JOIN projects p USING (project_id) WHERE d.project_id IN (:projects) AND (d.title LIKE :like OR d.body LIKE :like) LIMIT 5`, { projects, like })]);
+    query(`SELECT w.page_id AS id, w.project_id, w.title, p.project_name AS note FROM wiki_pages w JOIN projects p ON p.project_id = w.project_id WHERE w.project_id IN (:projects) AND (w.title LIKE :like OR w.body LIKE :like) LIMIT 6`, { projects, like }),
+    query(`SELECT u.user_id AS id, u.full_name AS title, COALESCE(u.job_title, r.role_name) AS note FROM users u JOIN roles r ON r.role_id = u.role_id WHERE u.is_active AND r.role_name <> 'Client' AND (u.full_name LIKE :like OR u.skills LIKE :like) LIMIT 6`, { like }),
+    query(`SELECT d.discussion_id AS id, d.project_id, d.title, p.project_name AS note FROM discussions d JOIN projects p ON p.project_id = d.project_id WHERE d.project_id IN (:projects) AND (d.title LIKE :like OR d.body LIKE :like) LIMIT 5`, { projects, like })]);
   return res.json([...results, ...tasks.map((r) => ({ ...r, kind: 'Task', link: `/tasks?open=${r.id}` })), ...wiki.map((r) => ({ ...r, kind: 'Wiki', link: `/projects/${r.project_id}?tab=wiki&page=${r.id}` })),
     ...talks.map((r) => ({ ...r, kind: 'Discussion', link: `/projects/${r.project_id}?tab=discussions` })), ...people.map((r) => ({ ...r, kind: 'Person', link: null }))]);
 }
@@ -86,10 +86,10 @@ async function items(user, from, to, scope) {
   const me = { user: user.user_id };
   const mine = scope !== 'all';
   const [tasks, milestones, meetings, leave] = await Promise.all([
-    query(`SELECT t.task_id, t.project_id, t.task_title, t.start_date, t.due_date, t.status, t.priority, p.project_name FROM tasks t JOIN projects p USING (project_id) WHERE t.project_id IN (:projects) AND t.due_date BETWEEN :from AND :to
+    query(`SELECT t.task_id, t.project_id, t.task_title, t.start_date, t.due_date, t.status, t.priority, p.project_name FROM tasks t JOIN projects p ON p.project_id = t.project_id WHERE t.project_id IN (:projects) AND t.due_date BETWEEN :from AND :to
       ${mine ? 'AND EXISTS (SELECT 1 FROM task_assignments a WHERE a.task_id = t.task_id AND a.user_id = :user)' : ''} ORDER BY t.due_date`, { projects, from, to, ...me }),
-    query('SELECT m.milestone_id, m.project_id, m.title, m.due_date, p.project_name FROM milestones m JOIN projects p USING (project_id) WHERE m.project_id IN (:projects) AND m.due_date BETWEEN :from AND :to', { projects, from, to }),
-    query(`SELECT m.meeting_id, m.title, m.start_time, m.end_time, m.location, p.project_name FROM meetings m JOIN projects p USING (project_id) WHERE m.project_id IN (:projects) AND m.start_time < :end AND m.end_time >= :from
+    query('SELECT m.milestone_id, m.project_id, m.title, m.due_date, p.project_name FROM milestones m JOIN projects p ON p.project_id = m.project_id WHERE m.project_id IN (:projects) AND m.due_date BETWEEN :from AND :to', { projects, from, to }),
+    query(`SELECT m.meeting_id, m.title, m.start_time, m.end_time, m.location, p.project_name FROM meetings m JOIN projects p ON p.project_id = m.project_id WHERE m.project_id IN (:projects) AND m.start_time < :end AND m.end_time >= :from
       ${mine ? 'AND EXISTS (SELECT 1 FROM meeting_participants x WHERE x.meeting_id = m.meeting_id AND x.user_id = :user)' : ''} ORDER BY m.start_time`, { projects, from: `${addDays(from, -1)} 00:00:00`, end: `${addDays(to, 1)} 23:59:59`, ...me }),
     query(`SELECT DISTINCT l.leave_id, l.start_date, l.end_date, u.full_name FROM leave_requests l JOIN users u ON u.user_id = l.user_id WHERE l.status = 'Approved' AND l.start_date <= :to AND l.end_date >= :from
       AND (l.user_id = :user ${mine ? '' : 'OR l.user_id IN (SELECT pm.user_id FROM project_members pm WHERE pm.project_id IN (:projects))'})`, { projects, from, to, ...me })]);

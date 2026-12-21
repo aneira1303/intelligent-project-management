@@ -31,11 +31,11 @@ async function projectStats(projectIds) {
                     LEFT JOIN (SELECT DISTINCT d.task_id FROM task_dependencies d JOIN tasks x ON x.task_id = d.depends_on_task_id
                                 WHERE x.status <> 'Completed') w ON w.task_id = tk.task_id
                     LEFT JOIN (SELECT DISTINCT task_id FROM task_assignments) a ON a.task_id = tk.task_id
-                   GROUP BY tk.project_id) t USING (project_id)
-       LEFT JOIN (SELECT project_id, SUM(spent_amount) AS spent FROM project_budgets GROUP BY project_id) b USING (project_id)
+                   GROUP BY tk.project_id) t ON t.project_id = p.project_id
+       LEFT JOIN (SELECT project_id, SUM(spent_amount) AS spent FROM project_budgets GROUP BY project_id) b ON b.project_id = p.project_id
        LEFT JOIN (SELECT project_id, COUNT(*) AS team_size, AVG(u.availability_status = 'Available') AS available_share
-                    FROM project_members JOIN users u USING (user_id) WHERE u.is_active GROUP BY project_id) m USING (project_id)
-       LEFT JOIN (SELECT project_id, SUM(level = 'High') AS high_risks FROM project_risks WHERE status = 'Open' GROUP BY project_id) r USING (project_id)
+                    FROM project_members JOIN users u ON u.user_id = project_members.user_id WHERE u.is_active GROUP BY project_id) m ON m.project_id = p.project_id
+       LEFT JOIN (SELECT project_id, SUM(level = 'High') AS high_risks FROM project_risks WHERE status = 'Open' GROUP BY project_id) r ON r.project_id = p.project_id
       WHERE p.project_id IN (:ids) ORDER BY FIELD(p.status, 'Active', 'Pending', 'On Hold', 'Completed', 'Cancelled'), p.end_date`,
     { ids: projectIds, today: today() });
   return rows.map((row) => {
@@ -66,7 +66,7 @@ async function workload(userIds) {
             (SELECT COUNT(*) FROM task_assignments y WHERE y.task_id = t.task_id) AS people, t.due_date, t.start_date, t.priority, t.project_id, t.required_skills,
             GREATEST(t.estimated_hours - t.actual_hours, t.estimated_hours * 0.1)
               / (SELECT COUNT(*) FROM task_assignments x WHERE x.task_id = t.task_id) AS hours
-       FROM task_assignments a JOIN tasks t USING (task_id) JOIN projects p USING (project_id)
+       FROM task_assignments a JOIN tasks t ON t.task_id = a.task_id JOIN projects p ON p.project_id = t.project_id
       WHERE a.user_id IN (:ids) AND t.status IN ('Pending','In Progress') AND p.status IN ('Active','Pending')`, { ids: userIds });
   const limit = addDays(now, WORKLOAD_DAYS);
   const leave = await query(`SELECT user_id, start_date, end_date FROM leave_requests WHERE status = 'Approved' AND user_id IN (:ids) AND end_date >= :now AND start_date < :limit`,
@@ -103,9 +103,9 @@ async function performance(userIds, { from = '2000-01-01', to = '2999-12-31' } =
        LEFT JOIN (SELECT a.user_id, COUNT(*) AS done, AVG(DATE(t.completed_at) <= t.due_date) AS on_time_rate,
                          SUM(t.actual_hours) / NULLIF(SUM(t.estimated_hours), 0) AS estimate_ratio,
                          AVG(GREATEST(DATEDIFF(t.completed_at, t.due_date), 0)) AS avg_days_late
-                    FROM task_assignments a JOIN tasks t USING (task_id)
-                   WHERE t.status = 'Completed' AND DATE(t.completed_at) BETWEEN :from AND :to GROUP BY a.user_id) d USING (user_id)
-       LEFT JOIN (SELECT user_id, SUM(hours) AS hours FROM time_logs WHERE log_date BETWEEN :from AND :to GROUP BY user_id) l USING (user_id)
+                    FROM task_assignments a JOIN tasks t ON t.task_id = a.task_id
+                   WHERE t.status = 'Completed' AND DATE(t.completed_at) BETWEEN :from AND :to GROUP BY a.user_id) d ON d.user_id = u.user_id
+       LEFT JOIN (SELECT user_id, SUM(hours) AS hours FROM time_logs WHERE log_date BETWEEN :from AND :to GROUP BY user_id) l ON l.user_id = u.user_id
       WHERE u.user_id IN (:ids) ORDER BY u.full_name`, { ids: userIds, from, to });
   return rows.map((r) => ({
     ...r, completed_tasks: Number(r.completed_tasks),

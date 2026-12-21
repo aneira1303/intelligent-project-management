@@ -49,7 +49,7 @@ async function projectPeople(projectId) {
      UNION
      SELECT u.user_id, u.full_name, u.email, u.job_title, u.skills, u.availability_status, u.experience_years,
             u.weekly_capacity_hours, m.project_role
-       FROM project_members m JOIN users u USING (user_id) JOIN projects p USING (project_id)
+       FROM project_members m JOIN users u ON u.user_id = m.user_id JOIN projects p ON p.project_id = m.project_id
       WHERE m.project_id = :projectId AND u.is_active AND u.user_id <> COALESCE(p.manager_id, 0)
       ORDER BY full_name`, { projectId });
 }
@@ -57,13 +57,13 @@ async function projectPeople(projectId) {
 /** People whose workload and productivity the user may see. */
 async function teamScope(user) {
   if (user.permissions.has('projects.view_all')) {
-    const rows = await query(`SELECT u.user_id FROM users u JOIN roles r USING (role_id)
+    const rows = await query(`SELECT u.user_id FROM users u JOIN roles r ON r.role_id = u.role_id
       WHERE u.is_active AND r.role_name NOT IN ('Client','Administrator')`);
     return rows.map((r) => r.user_id);
   }
   const projects = await visibleProjectIds(user, 'lead');
   if (!projects.length) return [];
-  const rows = await query(`SELECT DISTINCT m.user_id FROM project_members m JOIN users u USING (user_id)
+  const rows = await query(`SELECT DISTINCT m.user_id FROM project_members m JOIN users u ON u.user_id = m.user_id
     WHERE m.project_id IN (:projects) AND u.is_active`, { projects });
   return rows.map((r) => r.user_id);
 }

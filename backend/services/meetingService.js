@@ -17,8 +17,8 @@ async function rows(where, replacements) {
   const list = await query(
     `SELECT m.*, p.project_name, u.full_name AS organizer_name,
        (SELECT JSON_ARRAYAGG(JSON_OBJECT('user_id', x.user_id, 'full_name', x.full_name))
-          FROM meeting_participants mp JOIN users x USING (user_id) WHERE mp.meeting_id = m.meeting_id) AS participants
-     FROM meetings m JOIN projects p USING (project_id) JOIN users u ON u.user_id = m.organizer_id
+          FROM meeting_participants mp JOIN users x ON x.user_id = mp.user_id WHERE mp.meeting_id = m.meeting_id) AS participants
+     FROM meetings m JOIN projects p ON p.project_id = m.project_id JOIN users u ON u.user_id = m.organizer_id
      WHERE ${where} ORDER BY m.start_time`, replacements);
   const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
   return list.map((r) => ({ ...r, participants: parse(r.participants) || [], summary: parse(r.summary) }));

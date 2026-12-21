@@ -26,6 +26,14 @@ const taskOf = (title) => Task.findOne({ where: { task_title: title } });
 const idOf = async (title) => (await taskOf(title)).task_id;
 const mailTo = async (name, subject) => { await mail.settle(); return mail.outbox.filter((m) => m.to === email(name) && (!subject || m.subject.includes(subject))); };
 const last = async (name, subject) => (await mailTo(name, subject)).at(-1);
+/** Checks again every 50 ms until the condition holds, for at most 20 seconds. */
+async function waitFor(check, limit = 20000) {
+  const end = Date.now() + limit;
+  while (!await check()) {
+    if (Date.now() > end) throw new Error('Waited too long.');
+    await new Promise((r) => { setTimeout(r, 50); });
+  }
+}
 
 beforeAll(async () => {
   await setup({ reset: true });
@@ -34,7 +42,14 @@ beforeAll(async () => {
 afterAll(async () => { await mail.settle(); await sequelize.close(); });
 
 describe('password reset', () => {
-  const ask = async () => { await User.update({ reset_sent_at: null }, { where: { email: email('rohan') } }); await post('/auth/forgot-password', { email: email('rohan') }); await new Promise((r) => { setTimeout(r, 120); }); return last('rohan', 'Reset your password'); };
+  // Waits for the new email itself, so a slow database (such as TiDB Cloud far away) cannot hand back an older code.
+  const ask = async () => {
+    await User.update({ reset_sent_at: null }, { where: { email: email('rohan') } });
+    const before = (await mailTo('rohan', 'Reset your password')).length;
+    await post('/auth/forgot-password', { email: email('rohan') });
+    await waitFor(async () => (await mailTo('rohan', 'Reset your password')).length > before);
+    return last('rohan', 'Reset your password');
+  };
   const codeIn = (message) => message.text.match(/Code: (\d{6})/)[1];
   const linkIn = (message) => message.text.match(/token=([0-9a-f]{64})/)[1];
 
@@ -357,7 +372,7 @@ describe('planning', () => {
     const tasks = await Task.findAll({ where: { project_id: made.project_id } });
     expect(tasks).toHaveLength(8);
     expect(tasks.every((x) => x.status === 'Pending' && x.start_date >= '2027-02-01')).toBe(true);
-    expect((await query('SELECT COUNT(*) AS n FROM task_assignments JOIN tasks USING (task_id) WHERE project_id = :id', { id: made.project_id }))[0].n).toBe(0);
+    expect((await query('SELECT COUNT(*) AS n FROM task_assignments JOIN tasks ON tasks.task_id = task_assignments.task_id WHERE project_id = :id', { id: made.project_id }))[0].n).toBe(0);
   });
   test('an approved change updates the project once', async () => {
     const before = await Project.findByPk(2);
@@ -501,7 +516,7 @@ describe('automation', () => {
     const spy = jest.spyOn(axios, 'post').mockImplementation(async (url, payload, options) => { sent.push({ url, payload, options }); return { status: 200 }; });
     const { secret } = (await as('kavita').post('/projects/2/webhooks', { name: 'Hook', url: 'https://hooks.example.com/secret-path', format: 'JSON', events: ['task.created'] })).body;
     await as('kavita').post('/tasks', { project_id: 2, task_title: 'Hooked' });
-    await new Promise((r) => { setTimeout(r, 200); });
+    await waitFor(() => sent.length > 0);
     spy.mockRestore();
     expect(JSON.parse(sent[0].payload)).toMatchObject({ event: 'task.created', task: { title: 'Hooked' } });
     expect(sent[0].options.headers['X-Signature-256']).toBe(`sha256=${crypto.createHmac('sha256', secret).update(sent[0].payload).digest('hex')}`);
@@ -553,7 +568,7 @@ describe('overview, team and looks', () => {
   });
   test('the plan compares open hours with an even pace', async () => {
     const { body } = await as('kavita').get('/plan');
-    const rows = await query(`SELECT SUM(estimated_hours) AS total, SUM(IF(status = 'Completed', 0, estimated_hours)) AS open FROM tasks JOIN projects p USING (project_id) WHERE p.manager_id = 3 AND p.status = 'Active'`.replaceAll(' status =', ' tasks.status =').replace('IF(status', 'IF(tasks.status'));
+    const rows = await query(`SELECT SUM(estimated_hours) AS total, SUM(IF(status = 'Completed', 0, estimated_hours)) AS open FROM tasks JOIN projects p ON p.project_id = tasks.project_id WHERE p.manager_id = 3 AND p.status = 'Active'`.replaceAll(' status =', ' tasks.status =').replace('IF(status', 'IF(tasks.status'));
     expect(body.total).toBeCloseTo(Number(rows[0].total), 0);
     expect(body.left).toBeCloseTo(Number(rows[0].open), 0);
     expect(body.history[0].planned).toBeCloseTo(body.total, 0);

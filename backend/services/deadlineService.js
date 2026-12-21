@@ -30,8 +30,8 @@ async function notifyOnce(userIds, content) {
 async function openTasks(until, projectIds) {
   const rows = await query(
     `SELECT t.task_id, t.task_title, t.status, t.due_date, t.project_id, p.project_name, p.manager_id,
-       (SELECT JSON_ARRAYAGG(JSON_OBJECT('user_id', u.user_id, 'full_name', u.full_name)) FROM task_assignments a JOIN users u USING (user_id) WHERE a.task_id = t.task_id) AS people
-     FROM tasks t JOIN projects p USING (project_id)
+       (SELECT JSON_ARRAYAGG(JSON_OBJECT('user_id', u.user_id, 'full_name', u.full_name)) FROM task_assignments a JOIN users u ON u.user_id = a.user_id WHERE a.task_id = t.task_id) AS people
+     FROM tasks t JOIN projects p ON p.project_id = t.project_id
      WHERE p.status = 'Active' AND t.status <> 'Completed' AND t.due_date <= :until ${projectIds ? 'AND t.project_id IN (:projectIds)' : ''}
      ORDER BY t.due_date, t.task_id`, { until, projectIds: projectIds?.length ? projectIds : [0] });
   const now = today();

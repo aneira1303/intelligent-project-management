@@ -97,7 +97,7 @@ async function startSprint(req, res) {
   const hours = await Task.sum('estimated_hours', { where: { sprint_id: sprint.sprint_id } });
   if (hours === null) throw new AppError(409, 'Add tasks to the sprint first.');
   await sprint.update({ status: 'Active', committed_hours: hours || 0 });
-  const people = await query('SELECT DISTINCT a.user_id FROM task_assignments a JOIN tasks t USING (task_id) WHERE t.sprint_id = :id', { id: sprint.sprint_id });
+  const people = await query('SELECT DISTINCT a.user_id FROM task_assignments a JOIN tasks t ON t.task_id = a.task_id WHERE t.sprint_id = :id', { id: sprint.sprint_id });
   await notify(people.map((p) => p.user_id), { type: 'project', title: `${sprint.name} has started`, body: sprint.goal, link: `/projects/${sprint.project_id}?tab=sprints` }, { except: req.user.user_id });
   await log(req, 'sprint.started', sprint.name, sprint.project_id);
   res.json(sprint);
@@ -236,7 +236,7 @@ async function removeTemplate(req, res) {
 }
 
 // Change requests ------------------------------------------------------------------------
-const changeSql = `SELECT c.*, r.full_name AS requested_by_name, d.full_name AS decided_by_name, p.project_name, p.end_date FROM change_requests c JOIN projects p USING (project_id)
+const changeSql = `SELECT c.*, r.full_name AS requested_by_name, d.full_name AS decided_by_name, p.project_name, p.end_date FROM change_requests c JOIN projects p ON p.project_id = c.project_id
   LEFT JOIN users r ON r.user_id = c.requested_by LEFT JOIN users d ON d.user_id = c.decided_by`;
 const hideMoney = (user) => (c) => (user.permissions.has('budget.view') ? c : { ...c, budget_change: null });
 const changes = async (req, res) => res.json((await query(`${changeSql} WHERE c.project_id = :id ORDER BY c.change_id DESC`, { id: req.project.project_id })).map(hideMoney(req.user)));
@@ -248,7 +248,7 @@ async function requestChange(req, res) {
   if (new_end_date && req.project.start_date && new_end_date < req.project.start_date) throw new AppError(422, 'The end date must be after the start date.', { new_end_date: 'Must be after the start date.' });
   if (Number(req.project.budget) + budget_change < 0) throw new AppError(422, 'The budget cannot go below zero.', { budget_change: 'Too low.' });
   const saved = await ChangeRequest.create({ ...req.data, project_id: req.project.project_id, requested_by: req.user.user_id });
-  const approvers = await query(`SELECT u.user_id FROM users u JOIN role_permissions USING (role_id) JOIN permissions p USING (permission_id) WHERE p.permission_key = 'projects.approve' AND u.is_active`);
+  const approvers = await query(`SELECT u.user_id FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id JOIN permissions p ON p.permission_id = rp.permission_id WHERE p.permission_key = 'projects.approve' AND u.is_active`);
   await notify(approvers.map((a) => a.user_id), { type: 'approval', title: 'Change request', body: `${req.project.project_name}: ${saved.title}`, link: '/approvals' }, { except: req.user.user_id });
   await log(req, 'change.requested', saved.title, req.project.project_id);
   res.status(201).json(saved);

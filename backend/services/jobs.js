@@ -16,7 +16,7 @@ const REMINDER_MINUTES = 30;
 
 async function remindMeetings() {
   const due = await query(
-    `SELECT m.meeting_id, m.title, m.start_time, m.location, p.project_name FROM meetings m JOIN projects p USING (project_id)
+    `SELECT m.meeting_id, m.title, m.start_time, m.location, p.project_name FROM meetings m JOIN projects p ON p.project_id = m.project_id
       WHERE NOT m.reminder_sent AND m.start_time BETWEEN UTC_TIMESTAMP() AND UTC_TIMESTAMP() + INTERVAL :minutes MINUTE`, { minutes: REMINDER_MINUTES });
   for (const meeting of due) {
     // Marked first, so two servers running at once cannot both send it.
@@ -35,7 +35,7 @@ async function sendDigests() {
   const people = await User.findAll({ where: { daily_digest: true, is_active: true, email_verified: true } });
   let sent = 0;
   for (const user of people) {
-    const tasks = await query(`SELECT t.task_title, t.due_date, p.project_name FROM tasks t JOIN task_assignments a USING (task_id) JOIN projects p USING (project_id)
+    const tasks = await query(`SELECT t.task_title, t.due_date, p.project_name FROM tasks t JOIN task_assignments a ON a.task_id = t.task_id JOIN projects p ON p.project_id = t.project_id
       WHERE a.user_id = :id AND p.status = 'Active' AND t.status IN ('Pending','In Progress') AND t.due_date <= :soon ORDER BY t.due_date`, { id: user.user_id, soon: addDays(now, 2) });
     const [unread] = await query('SELECT COUNT(*) AS count FROM notifications WHERE user_id = :id AND NOT is_read', { id: user.user_id });
     const lines = (title, list) => (list.length ? `${title}\n${list.map((t) => `- ${t.task_title} (${t.project_name}), due ${t.due_date}`).join('\n')}` : null);
@@ -79,7 +79,7 @@ async function updateLeaveStatus() {
 
 /** Runs "task is overdue" automations once, on the first day after the due date. */
 async function automateOverdue() {
-  const rows = await query(`SELECT t.task_id FROM tasks t JOIN projects p USING (project_id) WHERE p.status = 'Active' AND t.status <> 'Completed' AND t.due_date = :yesterday`, { yesterday: addDays(today(), -1) });
+  const rows = await query(`SELECT t.task_id FROM tasks t JOIN projects p ON p.project_id = t.project_id WHERE p.status = 'Active' AND t.status <> 'Completed' AND t.due_date = :yesterday`, { yesterday: addDays(today(), -1) });
   for (const { task_id } of rows) await runForOverdue(await Task.findByPk(task_id));
   return rows.length;
 }
