@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.online
+.venv/
+__pycache__/
+.pytest_cache/
+backend/uploads/*
+!backend/uploads/.gitkeep
+ai-service/models/models.joblib

@@ -1,0 +1,57 @@
+{
+  "synthetic_data": true,
+  "project_rows": 3000,
+  "task_rows": 3000,
+  "sklearn_version": "1.9.1",
+  "deadline": {
+    "algorithm": "Random Forest regression",
+    "predicts": "Days needed to finish the open work",
+    "mean_absolute_error_days": 6.312,
+    "r2": 0.767,
+    "baseline_error_days": 17.068,
+    "range_coverage": 0.832,
+    "range_target": 0.8,
+    "importance": {
+      "pending_tasks": 0.139,
+      "avg_task_days": 0.152,
+      "team_size": 0.23,
+      "availability": 0.116,
+      "previous_delay_days": 0.018,
+      "remaining_hours": 0.345
+    }
+  },
+  "risk": {
+    "algorithm": "Random Forest classification, calibrated",
+    "predicts": "Low, Medium or High project risk",
+    "accuracy": 0.773,
+    "f1_macro": 0.779,
+    "baseline_accuracy": 0.442,
+    "importance": {
+      "elapsed_share": 0.161,
+      "progress": 0.082,
+      "overdue_share": 0.324,
+      "blocked_share": 0.089,
+      "unassigned_share": 0.047,
+      "budget_used": 0.083,
+      "overloaded_share": 0.103,
+      "high_risks": 0.112
+    }
+  },
+  "task_delay": {
+    "algorithm": "Random Forest classification, calibrated",
+    "predicts": "Chance that a task finishes late",
+    "accuracy": 0.913,
+    "roc_auc": 0.95,
+    "brier_score": 0.064,
+    "baseline_accuracy": 0.837,
+    "importance": {
+      "remaining_hours": 0.091,
+      "days_until_due": 0.772,
+      "assignee_load": 0.055,
+      "assignee_late_rate": 0.05,
+      "open_dependencies": 0.013,
+      "priority_level": 0.012,
+      "in_progress": 0.007
+    }
+  }
+}

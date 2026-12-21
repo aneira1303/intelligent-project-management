@@ -1,0 +1,73 @@
+# Render Blueprint: creates the backend and the AI service together.
+# Values marked "sync: false" are typed into the Render website and never stored here.
+services:
+  - type: web
+    name: ipm-backend
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: COOKIE_SAMESITE
+        value: lax
+      - key: FRONTEND_URL
+        sync: false
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: intelligent_project_management
+      - key: DB_SSL
+        value: "true"
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: AI_SERVICE_KEY
+        generateValue: true
+      - key: AI_SERVICE_URL
+        fromService:
+          type: web
+          name: ipm-ai-service
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: ipm-ai-service
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: ai-service
+    # The models are trained while building, so the service starts quickly.
+    buildCommand: pip install -r requirements.txt && python -m prediction.train
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /ping
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: INTERNAL_API_KEY
+        fromService:
+          type: web
+          name: ipm-backend
+          envVarKey: AI_SERVICE_KEY
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b

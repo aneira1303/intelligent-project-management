@@ -1,0 +1,104 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/onest';
+@import './template.css' layer(components);
+
+/* ---------- Theme: change these to restyle the whole app ---------- */
+:root {
+  color-scheme: light;
+  --blue: #2340e8;
+  --blue-dark: #1529b0;
+  --side: #2340e8;
+  --ground: #f3f1ec;
+  --panel: #ffffff;
+  --sunken: #e7e4dc;
+  --ink: #14162b;
+  --quiet: #5b5d70;
+  --line: #dedad0;
+  --late: #c81e3a;
+  --link: #2340e8;
+  --on: #14162b; /* text on project colors */
+  --tint: #e8ebfd;
+  --late-tint: #fde8eb;
+  --warn: #7a4d00;
+  --warn-tint: #fff0c7;
+  --good: #0c6b44;
+  --good-tint: #d8f5e6;
+  --chart-blue: #2340e8;
+  --chart-orange: #e0562f;
+  --chart-green: #0f9d67;
+  --chart-grey: #a9a798;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --side: #1a2dad;
+  --ground: #14151b;
+  --panel: #1f212a;
+  --sunken: #2c2f3b;
+  --ink: #f1f1f5;
+  --quiet: #adb0c2;
+  --line: #343846;
+  --late: #ff8095;
+  --link: #9dacff;
+  --tint: #2b3160;
+  --late-tint: #4a2029;
+  --warn: #ffd37a;
+  --warn-tint: #40341a;
+  --good: #8fe3bd;
+  --good-tint: #173d2d;
+  --chart-blue: #6d82ff;
+  --chart-orange: #e8663e;
+  --chart-green: #1fa873;
+  --chart-grey: #7d8092;
+}
+
+@theme inline {
+  --font-sans: 'Onest Variable', system-ui, sans-serif;
+  --color-ink: var(--ink);
+  --color-muted: var(--quiet);
+  --color-line: var(--line);
+  --color-canvas: var(--ground);
+  --color-panel: var(--panel);
+  --color-sunken: var(--sunken);
+  --color-brand: var(--blue);
+  --color-brand-dark: var(--link);
+  --color-tint: var(--tint);
+  --color-danger: var(--late);
+  --color-danger-tint: var(--late-tint);
+  --color-amber: var(--warn);
+  --color-amber-tint: var(--warn-tint);
+  --color-good: var(--good);
+  --color-good-tint: var(--good-tint);
+  --radius-md: 12px;
+  --radius-lg: 18px;
+}
+
+@layer base {
+  body { @apply bg-canvas text-ink font-sans text-base leading-normal antialiased; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.015em; }
+}
+@layer components {
+  .input { @apply w-full rounded-md border-[1.5px] border-line bg-panel px-3.5 py-2.5 text-base text-ink placeholder:text-muted; }
+  .input:focus { @apply border-brand-dark outline-2 outline-brand-dark/30 outline-offset-0; }
+  .input[aria-invalid='true'] { @apply border-danger; }
+  input.check, input[type='checkbox'].size-4 { appearance: none; flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--quiet); border-radius: 8px; cursor: pointer; vertical-align: middle; }
+  input.check:checked, input[type='checkbox'].size-4:checked { background: var(--blue); border-color: var(--blue); }
+  input.check:checked::before, input[type='checkbox'].size-4:checked::before { content: ''; width: 11px; height: 6px; border: solid #fff; border-width: 0 0 2.5px 2.5px; rotate: -45deg; translate: 0 -2px; }
+  input[type='checkbox']:disabled { opacity: 0.45; cursor: not-allowed; }
+  .card { @apply rounded-lg bg-panel; }
+  .table-head { @apply px-5 py-2.5 text-left text-[15px] font-semibold text-muted whitespace-nowrap; }
+  .table-cell { @apply border-t border-line px-5 py-3 align-middle text-[15px]; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+.wiki { max-width: 70ch; }
+.wiki :is(h1, h2, h3) { font-weight: 600; font-size: 1.1rem; margin: 1.2em 0 0.4em; }
+.wiki > :first-child { margin-top: 0; }
+.wiki :is(p, ul, ol, blockquote, pre) { margin: 0 0 0.8em; }
+.wiki ul { list-style: disc; padding-left: 1.4em; }
+.wiki ol { list-style: decimal; padding-left: 1.4em; }
+.wiki a { color: var(--link); text-decoration: underline; }
+.wiki :is(code, pre) { background: var(--ground); border-radius: 6px; padding: 0.1em 0.3em; font-size: 0.9em; overflow-x: auto; }
